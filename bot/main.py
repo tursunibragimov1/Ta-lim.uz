@@ -1,12 +1,43 @@
-# Entry point: loads config, prints "Ta-lim.uz skeleton OK". No Telegram code yet.
+"""Entry point: loads config, registers /start, /help and menu handlers, starts polling."""
+import sys
+
+from telegram import BotCommand
+from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes, MessageHandler, filters
+
 from bot import config
+from bot.handlers.help import help as help_handler
+from bot.handlers.menu import menu as menu_handler
+from bot.handlers.start import start as start_handler
 
 print("Ta-lim.uz skeleton OK")
 
 
+async def post_init(application) -> None:
+    await application.bot.set_my_commands(
+        [
+            BotCommand("start", "Botni boshlash"),
+            BotCommand("help", "Yordam"),
+        ]
+    )
+
+
 def main() -> None:
-    _ = config.BOT_TOKEN
-    print("Ta-lim.uz skeleton OK")
+    if not config.BOT_TOKEN:
+        print("BOT_TOKEN topilmadi")
+        sys.exit(1)
+
+    application = (
+        ApplicationBuilder()
+        .token(config.BOT_TOKEN)
+        .post_init(post_init)
+        .build()
+    )
+    application.add_handler(CommandHandler("start", start_handler))
+    application.add_handler(CommandHandler("help", help_handler))
+    application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, menu_handler)
+    )
+    application.run_polling()
 
 
 if __name__ == "__main__":
