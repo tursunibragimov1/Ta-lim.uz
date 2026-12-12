@@ -1,4 +1,4 @@
-"""Handler for bottom-menu button texts (placeholder reply)."""
+"""Handler for bottom-menu button texts and inline sub-menu callbacks."""
 from telegram import Update
 from telegram.ext import ContextTypes
 
@@ -13,6 +13,8 @@ QANDAY_ISHLAYDI_TEXT = (
     "Savol yoki taklif uchun Profil > Adminga yozish tugmasini bosing."
 )
 
+PLACEHOLDER_TEXT = "Bu funksiya tez orada tayyor bo'ladi."
+
 
 async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if context.user_data.get("awaiting_feedback"):
@@ -21,14 +23,18 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.message or not update.message.text:
         return
     text = update.message.text
-    if text == "Profil":
-        await update.message.reply_text("Profil", reply_markup=SUB_MENUS["Profil"])
+    if text in SUB_MENUS:
+        submenu = SUB_MENUS[text]
+        if submenu.inline_keyboard:
+            await update.message.reply_text(text, reply_markup=submenu)
+        else:
+            await update.message.reply_text(PLACEHOLDER_TEXT, reply_markup=MAIN_MENU)
         return
     labels = [button.text for row in MAIN_MENU.keyboard for button in row]
     if text not in labels:
         return
     await update.message.reply_text(
-        "Bu funksiya tez orada tayyor bo'ladi.",
+        PLACEHOLDER_TEXT,
         reply_markup=MAIN_MENU,
     )
 
@@ -43,22 +49,14 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     await query.answer()
     if query.data == "Qanday ishlaydi":
         await query.message.reply_text(QANDAY_ISHLAYDI_TEXT, reply_markup=MAIN_MENU)
-    elif query.data == "Kunlik limit":
+    elif query.data == "Limit":
         await query.message.reply_text(
             "Kunlik limit: 10 ta so'rov. Taklif uchun bonuslar qo'shilishi mumkin.",
             reply_markup=MAIN_MENU,
         )
-    elif query.data == "Mening ma'lumotlarim":
-        user = update.effective_user
-        name = user.full_name if user else ""
-        username = f"@{user.username}" if user and user.username else "yo'q"
-        await query.message.reply_text(
-            f"Ism: {name}\nUsername: {username}",
-            reply_markup=MAIN_MENU,
-        )
     else:
         await query.message.reply_text(
-            "Bu funksiya tez orada tayyor bo'ladi.",
+            PLACEHOLDER_TEXT,
             reply_markup=MAIN_MENU,
         )
 

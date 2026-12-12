@@ -10,6 +10,7 @@ from bot.handlers.help import help as help_handler
 from bot.handlers.menu import menu as menu_handler
 from bot.handlers.menu import menu_callback
 from bot.handlers.start import start as start_handler
+from bot.jobs import register_jobs
 
 print("Ta-lim.uz skeleton OK")
 
@@ -42,6 +43,7 @@ def main() -> None:
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, menu_handler)
     )
+    register_jobs(application)
     application.run_polling()
 
 
