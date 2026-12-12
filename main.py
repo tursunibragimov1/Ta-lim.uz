@@ -1,2 +1,5 @@
-"""Hosting entry point. The real code lives in bot/."""
-import bot.main  # noqa: F401
+"""Hosting entry point (STARTUP_FILE=main.py). Real code lives in bot/."""
+from bot.main import main
+
+if __name__ == "__main__":
+    main()
