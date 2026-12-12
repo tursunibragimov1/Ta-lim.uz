@@ -1,0 +1,18 @@
+# Reads env vars with os.getenv; holds limits and admin IDs.
+import os
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "")
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+
+USER_DAILY_LIMIT = 10
+REFERRAL_BONUS_PER_INVITE = 2  # extra requests, added immediately, inviter only
+DAILY_LIMIT_MAX = 20  # total daily requests cap, including referral bonus
+GROUP_ACTIVE_MINUTES = 5
+GROUP_DAILY_LIMIT = 5
+
+ADMIN_IDS = [
+    int(value.strip())
+    for value in os.getenv("ADMIN_IDS", "").split(",")
+    if value.strip()
+]

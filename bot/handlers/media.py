@@ -1,0 +1,1 @@
+# rasm va ovozli savollar
