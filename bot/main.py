@@ -10,7 +10,7 @@ from bot.handlers.help import help as help_handler
 from bot.handlers.menu import menu as menu_handler
 from bot.handlers.menu import menu_callback
 from bot.handlers.start import start as start_handler
-from bot.jobs import register_jobs
+from bot.jobs import register_jobs, reminder_test
 
 print("Ta-lim.uz skeleton OK")
 
@@ -39,6 +39,7 @@ def main() -> None:
     application.add_handler(CommandHandler("help", help_handler))
     application.add_handler(CommandHandler("cancel", cancel))
     application.add_handler(CommandHandler("reply", admin_reply))
+    application.add_handler(CommandHandler("eslatma_test", reminder_test))
     application.add_handler(CallbackQueryHandler(menu_callback))
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, menu_handler)
