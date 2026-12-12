@@ -26,7 +26,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if text in SUB_MENUS:
         submenu = SUB_MENUS[text]
         if submenu.inline_keyboard:
-            await update.message.reply_text(text, reply_markup=submenu)
+            await update.message.reply_text("Bo'limni tanlang:", reply_markup=submenu)
         else:
             await update.message.reply_text(PLACEHOLDER_TEXT, reply_markup=MAIN_MENU)
         return
