@@ -2,11 +2,13 @@
 import sys
 
 from telegram import BotCommand
-from telegram.ext import ApplicationBuilder, CommandHandler, ContextTypes, MessageHandler, filters
+from telegram.ext import ApplicationBuilder, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from bot import config
+from bot.handlers.feedback import admin_reply, cancel
 from bot.handlers.help import help as help_handler
 from bot.handlers.menu import menu as menu_handler
+from bot.handlers.menu import menu_callback
 from bot.handlers.start import start as start_handler
 
 print("Ta-lim.uz skeleton OK")
@@ -34,6 +36,9 @@ def main() -> None:
     )
     application.add_handler(CommandHandler("start", start_handler))
     application.add_handler(CommandHandler("help", help_handler))
+    application.add_handler(CommandHandler("cancel", cancel))
+    application.add_handler(CommandHandler("reply", admin_reply))
+    application.add_handler(CallbackQueryHandler(menu_callback))
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, menu_handler)
     )

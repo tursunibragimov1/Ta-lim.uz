@@ -10,6 +10,8 @@ REFERRAL_BONUS_PER_INVITE = 2  # extra requests, added immediately, inviter only
 DAILY_LIMIT_MAX = 20  # total daily requests cap, including referral bonus
 GROUP_ACTIVE_MINUTES = 5
 GROUP_DAILY_LIMIT = 5
+FEEDBACK_COOLDOWN_SECONDS = 60
+FEEDBACK_MAX_CHARS = 1000
 
 ADMIN_IDS = [
     int(value.strip())
