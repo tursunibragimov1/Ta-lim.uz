@@ -3,7 +3,7 @@ import os
 from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup, Update
 from telegram.ext import ContextTypes
 
 from bot import config
@@ -35,6 +35,23 @@ WELCOME_TEXT = (
 )
 
 BERLIN = ZoneInfo("Europe/Berlin")
+
+ADMIN_MENU = ReplyKeyboardMarkup(
+    [
+        [KeyboardButton("AI boshqaruv"), KeyboardButton("Xizmatlar")],
+        [KeyboardButton("Sozlamalar"), KeyboardButton("Buyruqlar")],
+        [KeyboardButton("Oddiy menyu")],
+    ],
+    resize_keyboard=True,
+)
+
+ADMIN_MENU_LABELS = [
+    "AI boshqaruv",
+    "Xizmatlar",
+    "Sozlamalar",
+    "Buyruqlar",
+    "Oddiy menyu",
+]
 
 
 def is_admin(user_id) -> bool:
@@ -128,8 +145,10 @@ async def admin_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if update.message:
             await update.message.reply_text(WELCOME_TEXT, reply_markup=MAIN_MENU)
         return
+    set_setting(f"mode:{user.id}", "admin")
     log_action(user.id, "admin_open")
-    await send_owner_home(update, context)
+    if update.message:
+        await update.message.reply_text("Admin paneli ochildi.", reply_markup=ADMIN_MENU)
 
 
 def _ai_keyboard():
@@ -455,8 +474,46 @@ async def owner_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             await query.message.reply_text(WELCOME_TEXT, reply_markup=MAIN_MENU)
 
 
+async def handle_admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Handle admin-mode bottom keyboard texts. Returns True if handled."""
+    user = update.effective_user
+    if user is None or not is_admin(user.id):
+        return False
+    if not update.message or not update.message.text:
+        return False
+    text = update.message.text
+    if text == "Oddiy menyu":
+        set_setting(f"mode:{user.id}", "user")
+        await update.message.reply_text(WELCOME_TEXT, reply_markup=MAIN_MENU)
+        return True
+    if text == "AI boshqaruv":
+        await update.message.reply_text("AI boshqaruv", reply_markup=_ai_keyboard())
+        return True
+    if text == "Xizmatlar":
+        await update.message.reply_text("Xizmatlar", reply_markup=_svc_keyboard())
+        return True
+    if text == "Sozlamalar":
+        await update.message.reply_text("Sozlamalar", reply_markup=_set_keyboard())
+        return True
+    if text == "Buyruqlar":
+        await update.message.reply_text(
+            "Buyruqlar:\n"
+            "/admin — admin paneli\n"
+            "/start — boshlash\n"
+            "/help — yordam\n"
+            "/cancel — bekor qilish\n"
+            "/reply <user_id> <matn> — foydalanuvchiga javob\n"
+            "/eslatma_test — eslatma testi",
+            reply_markup=ADMIN_MENU,
+        )
+        return True
+    return False
+
+
 async def handle_lookup(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
     """Handle admin text while awaiting_lookup. Returns True if handled."""
+    if await handle_admin_text(update, context):
+        return True
     if not context.user_data.get("awaiting_lookup"):
         return False
     user = update.effective_user
@@ -481,6 +538,9 @@ async def owner_label(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
 
 async def normal_mode(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if user is not None and is_admin(user.id):
+        set_setting(f"mode:{user.id}", "user")
     if update.message:
         await update.message.reply_text(WELCOME_TEXT, reply_markup=MAIN_MENU)
 
