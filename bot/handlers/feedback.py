@@ -24,6 +24,8 @@ async def start_feedback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     context.user_data.pop("awaiting_feedback", None)
+    context.user_data.pop("awaiting_lookup", None)
+    context.user_data.pop("reply_to", None)
     if update.message:
         await update.message.reply_text("Bekor qilindi.", reply_markup=MAIN_MENU)
 

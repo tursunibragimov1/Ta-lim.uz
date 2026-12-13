@@ -89,6 +89,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         await start_feedback(update, context)
         return
     await query.answer()
+    if query.data in config.SERVICES and not service_on(query.data):
+        await query.message.reply_text(SERVICE_OFF_TEXT, reply_markup=MAIN_MENU)
+        return
     if query.data == "Qanday ishlaydi":
         await query.message.reply_text(QANDAY_ISHLAYDI_TEXT, reply_markup=MAIN_MENU)
     elif query.data == "Limit":
