@@ -4,6 +4,10 @@ import os
 BOT_TOKEN = os.getenv("BOT_TOKEN", "")
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
+NVIDIA_API_KEY = os.getenv("NVIDIA_API_KEY", "")
+NVIDIA_MODEL = os.getenv("NVIDIA_MODEL", "meta/llama-3.1-8b-instruct")
+AI_MAX_OUTPUT_TOKENS = 1024
+AI_TIMEOUT_SECONDS = 30
 
 USER_DAILY_LIMIT = 10
 REFERRAL_BONUS_PER_INVITE = 2  # extra requests, added immediately, inviter only
