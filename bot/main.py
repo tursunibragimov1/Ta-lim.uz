@@ -1,16 +1,19 @@
 """Entry point: loads config, registers /start, /help and menu handlers, starts polling."""
 import sys
+from datetime import datetime, timezone
 
 from telegram import BotCommand
 from telegram.ext import ApplicationBuilder, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
 from bot import config
+from bot.handlers.admin import admin_command
 from bot.handlers.feedback import admin_reply, cancel
 from bot.handlers.help import help as help_handler
 from bot.handlers.menu import menu as menu_handler
 from bot.handlers.menu import menu_callback
 from bot.handlers.start import start as start_handler
 from bot.jobs import register_jobs, reminder_test
+from bot.storage.db import init_db
 
 print("Ta-lim.uz skeleton OK")
 
@@ -35,6 +38,7 @@ def main() -> None:
         .post_init(post_init)
         .build()
     )
+    application.add_handler(CommandHandler("admin", admin_command))
     application.add_handler(CommandHandler("start", start_handler))
     application.add_handler(CommandHandler("help", help_handler))
     application.add_handler(CommandHandler("cancel", cancel))
@@ -44,6 +48,8 @@ def main() -> None:
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, menu_handler)
     )
+    init_db()
+    application.bot_data["started_at"] = datetime.now(timezone.utc)
     register_jobs(application)
     application.run_polling()
 

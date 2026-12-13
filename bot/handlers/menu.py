@@ -2,8 +2,10 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 
+from bot.handlers.admin import is_admin, normal_mode, owner_label
 from bot.handlers.feedback import forward_feedback, start_feedback
-from bot.keyboards import MAIN_MENU, SUB_MENUS
+from bot.keyboards import MAIN_MENU, OWNER_LABELS, SUB_MENUS
+from bot.storage.db import touch_user
 
 QANDAY_ISHLAYDI_TEXT = (
     "Ta-lim.uz qanday ishlaydi:\n"
@@ -17,12 +19,22 @@ PLACEHOLDER_TEXT = "Bu funksiya tez orada tayyor bo'ladi."
 
 
 async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if user is not None:
+        touch_user(user.id)
     if context.user_data.get("awaiting_feedback"):
         await forward_feedback(update, context)
         return
     if not update.message or not update.message.text:
         return
     text = update.message.text
+    if user is not None and is_admin(user.id):
+        if text in OWNER_LABELS:
+            await owner_label(update, context)
+            return
+        if text == "Oddiy rejim":
+            await normal_mode(update, context)
+            return
     if text in SUB_MENUS:
         submenu = SUB_MENUS[text]
         if submenu.inline_keyboard:
@@ -42,6 +54,11 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if query is None:
+        return
+    if query.data and query.data.startswith("owner:"):
+        from bot.handlers.admin import owner_callback
+
+        await owner_callback(update, context)
         return
     if query.data == "Adminga yozish":
         await start_feedback(update, context)

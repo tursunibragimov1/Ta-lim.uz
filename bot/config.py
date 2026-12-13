@@ -15,6 +15,8 @@ FEEDBACK_MAX_CHARS = 1000
 REMINDER_TZ = "Europe/Berlin"
 REMINDER_HOUR = 21
 REMINDER_EVERY_DAYS = 2
+DB_PATH = os.getenv("DB_PATH", "data/ziyo.db")
+BOT_VERSION = "v1"
 
 ADMIN_IDS = [
     int(value.strip())
