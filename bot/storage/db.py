@@ -33,6 +33,11 @@ def init_db() -> None:
             "CREATE TABLE IF NOT EXISTS settings ("
             "key TEXT PRIMARY KEY, value TEXT)"
         )
+        conn.execute(
+            "CREATE TABLE IF NOT EXISTS reminders ("
+            "id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER, "
+            "due_at TEXT, text TEXT, sent INTEGER DEFAULT 0)"
+        )
         for column in ("full_name TEXT", "username TEXT"):
             try:
                 conn.execute(f"ALTER TABLE users ADD COLUMN {column}")
@@ -226,6 +231,82 @@ def is_blocked(user_id: int) -> bool:
 
 def service_on(name: str) -> bool:
     return get_setting(f"svc:{name}", "on") != "off"
+
+
+def _reminder_to_dict(row) -> dict:
+    return {
+        "id": row["id"],
+        "user_id": row["user_id"],
+        "due_at": row["due_at"],
+        "text": row["text"],
+        "sent": row["sent"],
+    }
+
+
+def add_reminder(user_id: int, due_at_utc, text: str) -> int:
+    if isinstance(due_at_utc, datetime):
+        due_text = due_at_utc.isoformat()
+    else:
+        due_text = str(due_at_utc)
+    with _connect() as conn:
+        cursor = conn.execute(
+            "INSERT INTO reminders (user_id, due_at, text, sent) VALUES (?, ?, ?, 0)",
+            (user_id, due_text, text),
+        )
+        conn.commit()
+        return int(cursor.lastrowid)
+
+
+def count_active_reminders(user_id: int) -> int:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM reminders WHERE user_id = ? AND sent = 0",
+            (user_id,),
+        ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def list_active_reminders(user_id: int) -> list:
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT id, user_id, due_at, text, sent FROM reminders "
+            "WHERE user_id = ? AND sent = 0 ORDER BY due_at",
+            (user_id,),
+        ).fetchall()
+    return [_reminder_to_dict(row) for row in rows]
+
+
+def delete_reminder(user_id: int, reminder_id: int) -> bool:
+    with _connect() as conn:
+        cursor = conn.execute(
+            "DELETE FROM reminders WHERE id = ? AND user_id = ?",
+            (reminder_id, user_id),
+        )
+        conn.commit()
+        return cursor.rowcount > 0
+
+
+def due_reminders(now_utc) -> list:
+    if isinstance(now_utc, datetime):
+        now_text = now_utc.isoformat()
+    else:
+        now_text = str(now_utc)
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT id, user_id, due_at, text, sent FROM reminders "
+            "WHERE sent = 0 AND due_at <= ? ORDER BY due_at",
+            (now_text,),
+        ).fetchall()
+    return [_reminder_to_dict(row) for row in rows]
+
+
+def mark_sent(reminder_id: int) -> None:
+    with _connect() as conn:
+        conn.execute(
+            "UPDATE reminders SET sent = 1 WHERE id = ?",
+            (reminder_id,),
+        )
+        conn.commit()
 
 
 is_service_on = service_on

@@ -17,6 +17,9 @@ REMINDER_HOUR = 21
 REMINDER_EVERY_DAYS = 2
 DB_PATH = os.getenv("DB_PATH", "data/ziyo.db")
 BOT_VERSION = "v1"
+USER_TZ = "Asia/Tashkent"
+USER_REMINDERS_MAX = 10
+USER_REMINDER_TEXT_MAX = 200
 SERVICES = ["Materiallar", "Konspekt va test", "Reja tuzish", "Taqdimot matni", "Rezyume va ariza", "AI Ustoz"]
 
 ADMIN_IDS = [

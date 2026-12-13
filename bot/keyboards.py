@@ -1,4 +1,4 @@
-"""Bottom reply keyboard (MAIN_MENU), inline sub-menus (SUB_MENUS), OWNER HOME (ADMIN_MENU)."""
+"""Bottom reply keyboards (MAIN_MENU, SECTION_MENUS), OWNER HOME (ADMIN_MENU)."""
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup
 
 MAIN_MENU = ReplyKeyboardMarkup(
@@ -9,38 +9,27 @@ MAIN_MENU = ReplyKeyboardMarkup(
     resize_keyboard=True,
 )
 
-SUB_MENUS = {
-    "AI Ustoz": InlineKeyboardMarkup([]),
-    "Mening ishlarim": InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton("Materiallar", callback_data="Materiallar"),
-                InlineKeyboardButton("Konspekt va test", callback_data="Konspekt va test"),
-            ],
-            [
-                InlineKeyboardButton("Reja tuzish", callback_data="Reja tuzish"),
-            ],
-        ]
+def _section_keyboard(labels):
+    rows = [
+        [KeyboardButton(labels[i]), KeyboardButton(labels[i + 1])]
+        if i + 1 < len(labels)
+        else [KeyboardButton(labels[i])]
+        for i in range(0, len(labels), 2)
+    ]
+    rows.append([KeyboardButton("Orqaga")])
+    return ReplyKeyboardMarkup(rows, resize_keyboard=True)
+
+
+SECTION_MENUS = {
+    "Mening ishlarim": _section_keyboard(
+        ["Materiallar", "Konspekt va test", "Reja va eslatma"]
     ),
-    "Hujjat yaratish": InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton("Taqdimot matni", callback_data="Taqdimot matni"),
-                InlineKeyboardButton("Rezyume va ariza", callback_data="Rezyume va ariza"),
-            ],
-        ]
+    "Hujjat yaratish": _section_keyboard(["Taqdimot matni", "Rezyume va ariza"]),
+    "Profil": _section_keyboard(
+        ["Limit", "Referal", "Qanday ishlaydi", "Adminga yozish"]
     ),
-    "Profil": InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton("Limit", callback_data="Limit"),
-                InlineKeyboardButton("Referal", callback_data="Referal"),
-            ],
-            [
-                InlineKeyboardButton("Qanday ishlaydi", callback_data="Qanday ishlaydi"),
-                InlineKeyboardButton("Adminga yozish", callback_data="Adminga yozish"),
-            ],
-        ]
+    "Reja va eslatma": _section_keyboard(
+        ["Reja tuzish", "Eslatma qo'yish", "Eslatmalarim"]
     ),
 }
 
