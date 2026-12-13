@@ -21,6 +21,7 @@ from bot.storage.db import (
     list_recent_users,
     log_action,
     recent_actions,
+    recent_alerts,
     ref_bonus,
     service_on,
     set_setting,
@@ -258,11 +259,19 @@ def _sys_text(context) -> str:
 
 
 def _sec_text() -> str:
-    return (
-        f"Bloklangan foydalanuvchilar: {count_blocked()}\n"
-        "Oxirgi amallar:\n"
-        f"{_recent_lines(10)}"
-    )
+    lines = [
+        f"Bloklangan foydalanuvchilar: {count_blocked()}",
+        "Oxirgi amallar:",
+        _recent_lines(10),
+        "Oxirgi ogohlantirishlar:",
+    ]
+    alerts = recent_alerts(10)
+    if not alerts:
+        lines.append("yo'q")
+    else:
+        for key, ts in alerts:
+            lines.append(f"{_fmt_time(ts)} {key}")
+    return "\n".join(lines)
 
 
 def _test_keyboard():

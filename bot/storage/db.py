@@ -1,7 +1,8 @@
 """SQLite storage (stdlib sqlite3 only): users, audit log, settings."""
+import json
 import os
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from bot import config
 
@@ -318,3 +319,72 @@ get_user_bonus = user_bonus
 get_bonus = user_bonus
 get_user_refs = user_refs
 get_refs = user_refs
+
+
+def _parse_iso(value):
+    if value is None:
+        return None
+    try:
+        moment = datetime.fromisoformat(str(value))
+    except ValueError:
+        return None
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=timezone.utc)
+    return moment
+
+
+def should_send_alert(key: str) -> bool:
+    raw = get_setting(f"alert_last:{key}")
+    if raw is None:
+        return True
+    last = _parse_iso(raw)
+    if last is None:
+        return True
+    return datetime.now(timezone.utc) - last >= timedelta(minutes=config.ALERT_DEDUP_MINUTES)
+
+
+def mark_alert_sent(key: str) -> None:
+    set_setting(f"alert_last:{key}", _now_iso())
+
+
+def _burst_times(kind: str) -> list:
+    raw = get_setting(f"burst:{kind}")
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(data, list):
+        return []
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=config.ALERT_ERROR_BURST_WINDOW_MINUTES)
+    times = []
+    for item in data:
+        moment = _parse_iso(item)
+        if moment is not None and moment >= cutoff:
+            times.append(moment)
+    return times
+
+
+def error_burst_add(kind: str) -> None:
+    times = _burst_times(kind)
+    times.append(datetime.now(timezone.utc))
+    set_setting(f"burst:{kind}", json.dumps([t.isoformat() for t in times]))
+
+
+def error_burst_count(kind: str) -> int:
+    return len(_burst_times(kind))
+
+
+def recent_alerts(limit: int = 10) -> list:
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT key, value FROM settings WHERE key LIKE 'alert_last:%' "
+            "ORDER BY value DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    result = []
+    for row in rows:
+        key = row["key"][len("alert_last:"):]
+        result.append((key, row["value"]))
+    return result

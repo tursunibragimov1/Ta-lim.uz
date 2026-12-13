@@ -7,7 +7,15 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from bot import config
-from bot.storage.db import due_reminders, mark_sent
+from bot.alerts import send_admin_alert
+from bot.storage.db import (
+    delete_setting,
+    due_reminders,
+    error_burst_add,
+    get_setting,
+    mark_sent,
+    set_setting,
+)
 
 REMINDER_TEXT = "Bot-Hosting: bepul tarifni yangilang. Muddat 4 kunda tugaydi."
 
@@ -43,12 +51,44 @@ async def _send_due_reminders(context: ContextTypes.DEFAULT_TYPE) -> None:
         mark_sent(row["id"])
 
 
+async def _telegram_watch(context: ContextTypes.DEFAULT_TYPE) -> None:
+    bot = context.bot
+    try:
+        await bot.get_me()
+    except Exception:
+        error_burst_add("tg")
+        try:
+            failures = int(get_setting("tg_fail_count", "0") or "0")
+        except (TypeError, ValueError):
+            failures = 0
+        failures += 1
+        set_setting("tg_fail_count", str(failures))
+        if failures >= 3:
+            await send_admin_alert(
+                bot,
+                "tg_down",
+                "Ogohlantirish: Telegram bilan aloqa uzilgan. Hosting va Bad Gateway holatini tekshiring.",
+            )
+        return
+    was_down = get_setting("alert_last:tg_down") is not None
+    delete_setting("tg_fail_count")
+    if was_down:
+        delete_setting("alert_last:tg_down")
+        await send_admin_alert(bot, "tg_up", "Telegram bilan aloqa tiklandi.")
+
+
 def register_jobs(application) -> None:
     application.job_queue.run_repeating(
         _send_due_reminders,
         interval=60,
         first=10,
         name="user_reminders",
+    )
+    application.job_queue.run_repeating(
+        _telegram_watch,
+        interval=60,
+        first=30,
+        name="telegram_watch",
     )
     if not config.ADMIN_IDS:
         print("ADMIN_IDS bo'sh, eslatma o'chirilgan")
