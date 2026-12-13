@@ -4,6 +4,7 @@ from telegram.ext import ContextTypes
 
 from bot import config
 from bot.handlers.admin import handle_lookup, is_admin
+from bot.handlers.ai_chat import ai_chat_cancel, ai_chat_message, ai_chat_start
 from bot.handlers.feedback import forward_feedback, start_feedback
 from bot.handlers.reminders import handle_awaiting_reminder, show_reminders, start_reminder
 from bot.keyboards import MAIN_MENU, SECTION_MENUS
@@ -68,6 +69,12 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     if await handle_awaiting_reminder(update, context):
         return
+    if context.user_data.get("awaiting_ai"):
+        if update.message and update.message.text == "/cancel":
+            await ai_chat_cancel(update, context)
+        else:
+            await ai_chat_message(update, context)
+        return
     if not update.message or not update.message.text:
         return
     text = update.message.text
@@ -82,10 +89,7 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         )
         return
     if text == "AI Ustoz":
-        if text in config.SERVICES and not service_on(text):
-            await update.message.reply_text(SERVICE_OFF_TEXT, reply_markup=MAIN_MENU)
-        else:
-            await update.message.reply_text(PLACEHOLDER_TEXT, reply_markup=MAIN_MENU)
+        await ai_chat_start(update, context)
         return
     if text == "Eslatma qo'yish":
         await start_reminder(update, context)
