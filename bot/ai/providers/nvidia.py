@@ -6,7 +6,7 @@ class AIError(Exception):
     """Raised when the NVIDIA provider call fails."""
 
 
-async def ask(system, user) -> str:
+async def ask(system, user, model=None) -> str:
     """Send system+user messages to NVIDIA and return the reply text.
 
     Raises AIError on any failure (missing key, HTTP error, bad response).
@@ -23,7 +23,7 @@ async def ask(system, user) -> str:
         "Accept": "application/json",
     }
     payload = {
-        "model": config.NVIDIA_MODEL,
+        "model": model or config.NVIDIA_MODEL,
         "messages": [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
