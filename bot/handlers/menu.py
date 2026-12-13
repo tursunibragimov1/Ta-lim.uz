@@ -2,10 +2,11 @@
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from bot.handlers.admin import is_admin, normal_mode, owner_label
+from bot import config
+from bot.handlers.admin import handle_lookup, is_admin
 from bot.handlers.feedback import forward_feedback, start_feedback
-from bot.keyboards import MAIN_MENU, OWNER_LABELS, SUB_MENUS
-from bot.storage.db import touch_user
+from bot.keyboards import MAIN_MENU, SUB_MENUS
+from bot.storage.db import is_blocked, service_on, touch_user
 
 QANDAY_ISHLAYDI_TEXT = (
     "Ta-lim.uz qanday ishlaydi:\n"
@@ -16,34 +17,63 @@ QANDAY_ISHLAYDI_TEXT = (
 )
 
 PLACEHOLDER_TEXT = "Bu funksiya tez orada tayyor bo'ladi."
+SERVICE_OFF_TEXT = "Bu xizmat vaqtincha o'chirilgan."
+
+
+async def _send_reply_to(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+    """Admin reply_to flow: send admin text to the stored user id."""
+    target_id = context.user_data.get("reply_to")
+    if target_id is None:
+        return False
+    user = update.effective_user
+    if user is None or not is_admin(user.id):
+        return False
+    if not update.message or not update.message.text:
+        return True
+    text = update.message.text
+    context.user_data.pop("reply_to", None)
+    try:
+        await context.bot.send_message(chat_id=target_id, text=f"Admin javobi:\n\n{text}")
+    except Exception as exc:
+        await update.message.reply_text(str(exc))
+        return True
+    await update.message.reply_text("Yuborildi.")
+    return True
 
 
 async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     if user is not None:
-        touch_user(user.id)
+        touch_user(user.id, user.full_name, user.username)
+        if is_blocked(user.id) and not is_admin(user.id):
+            if update.message:
+                await update.message.reply_text("Sizning hisobingiz cheklangan.")
+            return
+    if await _send_reply_to(update, context):
+        return
+    if await handle_lookup(update, context):
+        return
     if context.user_data.get("awaiting_feedback"):
         await forward_feedback(update, context)
         return
     if not update.message or not update.message.text:
         return
     text = update.message.text
-    if user is not None and is_admin(user.id):
-        if text in OWNER_LABELS:
-            await owner_label(update, context)
-            return
-        if text == "Oddiy rejim":
-            await normal_mode(update, context)
-            return
     if text in SUB_MENUS:
         submenu = SUB_MENUS[text]
         if submenu.inline_keyboard:
             await update.message.reply_text("Bo'limni tanlang:", reply_markup=submenu)
         else:
-            await update.message.reply_text(PLACEHOLDER_TEXT, reply_markup=MAIN_MENU)
+            if text in config.SERVICES and not service_on(text):
+                await update.message.reply_text(SERVICE_OFF_TEXT, reply_markup=MAIN_MENU)
+            else:
+                await update.message.reply_text(PLACEHOLDER_TEXT, reply_markup=MAIN_MENU)
         return
     labels = [button.text for row in MAIN_MENU.keyboard for button in row]
     if text not in labels:
+        return
+    if text in config.SERVICES and not service_on(text):
+        await update.message.reply_text(SERVICE_OFF_TEXT, reply_markup=MAIN_MENU)
         return
     await update.message.reply_text(
         PLACEHOLDER_TEXT,
@@ -54,11 +84,6 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     if query is None:
-        return
-    if query.data and query.data.startswith("owner:"):
-        from bot.handlers.admin import owner_callback
-
-        await owner_callback(update, context)
         return
     if query.data == "Adminga yozish":
         await start_feedback(update, context)

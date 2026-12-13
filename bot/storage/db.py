@@ -14,7 +14,9 @@ def _connect() -> sqlite3.Connection:
     folder = os.path.dirname(config.DB_PATH)
     if folder:
         os.makedirs(folder, exist_ok=True)
-    return sqlite3.connect(config.DB_PATH)
+    conn = sqlite3.connect(config.DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
 
 
 def init_db() -> None:
@@ -31,18 +33,81 @@ def init_db() -> None:
             "CREATE TABLE IF NOT EXISTS settings ("
             "key TEXT PRIMARY KEY, value TEXT)"
         )
+        for column in ("full_name TEXT", "username TEXT"):
+            try:
+                conn.execute(f"ALTER TABLE users ADD COLUMN {column}")
+            except sqlite3.OperationalError:
+                pass
         conn.commit()
 
 
-def touch_user(user_id: int) -> None:
+def touch_user(user_id: int, full_name=None, username=None) -> None:
     now = _now_iso()
     with _connect() as conn:
         conn.execute(
-            "INSERT INTO users (user_id, first_seen, last_active) VALUES (?, ?, ?) "
-            "ON CONFLICT(user_id) DO UPDATE SET last_active = excluded.last_active",
-            (user_id, now, now),
+            "INSERT INTO users (user_id, first_seen, last_active, full_name, username) "
+            "VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET "
+            "last_active = excluded.last_active, "
+            "full_name = COALESCE(excluded.full_name, users.full_name), "
+            "username = COALESCE(excluded.username, users.username)",
+            (user_id, now, now, full_name, username),
         )
         conn.commit()
+
+
+def _row_to_user(row) -> dict:
+    return {
+        "user_id": row["user_id"],
+        "full_name": row["full_name"],
+        "username": row["username"],
+        "first_seen": row["first_seen"],
+        "last_active": row["last_active"],
+    }
+
+
+def get_user(user_id: int):
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT user_id, full_name, username, first_seen, last_active "
+            "FROM users WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+    return _row_to_user(row) if row else None
+
+
+def find_user(query):
+    if query is None:
+        return None
+    text = str(query).strip()
+    if not text:
+        return None
+    with _connect() as conn:
+        if text.isdigit():
+            row = conn.execute(
+                "SELECT user_id, full_name, username, first_seen, last_active "
+                "FROM users WHERE user_id = ?",
+                (int(text),),
+            ).fetchone()
+        elif text.startswith("@"):
+            row = conn.execute(
+                "SELECT user_id, full_name, username, first_seen, last_active "
+                "FROM users WHERE lower(username) = lower(?)",
+                (text[1:],),
+            ).fetchone()
+        else:
+            return None
+    return _row_to_user(row) if row else None
+
+
+def list_recent_users(limit: int = 5) -> list:
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT user_id, full_name, username, first_seen, last_active "
+            "FROM users ORDER BY first_seen DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    return [_row_to_user(row) for row in rows]
 
 
 def count_users() -> int:
@@ -55,16 +120,38 @@ def count_active_today() -> int:
     today = datetime.now(timezone.utc).date().isoformat()
     with _connect() as conn:
         row = conn.execute(
-            "SELECT COUNT(*) FROM users WHERE date(last_active) = ?", (today,)
+            "SELECT COUNT(*) FROM users WHERE date(last_active) = ?",
+            (today,),
         ).fetchone()
     return int(row[0]) if row else 0
 
 
-def log_action(actor_id: int, action: str) -> None:
+def count_new_today() -> int:
+    today = datetime.now(timezone.utc).date().isoformat()
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM users WHERE date(first_seen) = ?",
+            (today,),
+        ).fetchone()
+    return int(row[0]) if row else 0
+
+
+count_users_today = count_new_today
+
+
+def count_blocked() -> int:
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) FROM settings WHERE key LIKE 'blocked:%' AND value = '1'"
+        ).fetchone()
+    return int(row[0]) if row else 0
+
+
+def log_action(actor_id: int, text: str) -> None:
     with _connect() as conn:
         conn.execute(
             "INSERT INTO audit_log (ts, actor_id, action) VALUES (?, ?, ?)",
-            (_now_iso(), actor_id, action),
+            (_now_iso(), actor_id, text),
         )
         conn.commit()
 
@@ -75,13 +162,14 @@ def recent_actions(limit: int = 5) -> list:
             "SELECT ts, actor_id, action FROM audit_log ORDER BY id DESC LIMIT ?",
             (limit,),
         ).fetchall()
-    return rows
+    return [(row["ts"], row["actor_id"], row["action"]) for row in rows]
 
 
 def get_setting(key: str, default=None):
     with _connect() as conn:
         row = conn.execute(
-            "SELECT value FROM settings WHERE key = ?", (key,)
+            "SELECT value FROM settings WHERE key = ?",
+            (key,),
         ).fetchone()
     return row[0] if row else default
 
@@ -91,6 +179,61 @@ def set_setting(key: str, value: str) -> None:
         conn.execute(
             "INSERT INTO settings (key, value) VALUES (?, ?) "
             "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-            (key, value),
+            (key, str(value)),
         )
         conn.commit()
+
+
+def delete_setting(key: str) -> None:
+    with _connect() as conn:
+        conn.execute("DELETE FROM settings WHERE key = ?", (key,))
+        conn.commit()
+
+
+def _int_setting(key: str, default: int) -> int:
+    value = get_setting(key)
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def daily_limit_default() -> int:
+    return _int_setting("daily_limit_default", config.USER_DAILY_LIMIT)
+
+
+def ref_bonus() -> int:
+    return _int_setting("ref_bonus", config.REFERRAL_BONUS_PER_INVITE)
+
+
+def user_limit(user_id: int) -> int:
+    return _int_setting(f"limit:{user_id}", daily_limit_default())
+
+
+def user_bonus(user_id: int) -> int:
+    return _int_setting(f"bonus:{user_id}", 0)
+
+
+def user_refs(user_id: int) -> int:
+    return _int_setting(f"refs:{user_id}", 0)
+
+
+def is_blocked(user_id: int) -> bool:
+    return get_setting(f"blocked:{user_id}") == "1"
+
+
+def service_on(name: str) -> bool:
+    return get_setting(f"svc:{name}", "on") != "off"
+
+
+is_service_on = service_on
+get_daily_limit_default = daily_limit_default
+get_ref_bonus = ref_bonus
+get_user_limit = user_limit
+get_limit = user_limit
+get_user_bonus = user_bonus
+get_bonus = user_bonus
+get_user_refs = user_refs
+get_refs = user_refs

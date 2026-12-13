@@ -17,6 +17,7 @@ REMINDER_HOUR = 21
 REMINDER_EVERY_DAYS = 2
 DB_PATH = os.getenv("DB_PATH", "data/ziyo.db")
 BOT_VERSION = "v1"
+SERVICES = ["Materiallar", "Konspekt va test", "Reja tuzish", "Taqdimot matni", "Rezyume va ariza", "AI Ustoz"]
 
 ADMIN_IDS = [
     int(value.strip())
